@@ -16,9 +16,16 @@ L'application se compose de quatre écrans successifs :
 - Surface = longueur × hauteur du mur
 - Volume = surface × épaisseur totale du mur (somme des couches)
 
-### Base de données des murs
+### Base de données des murs (modifiable)
 
-`db.py` contient une base SQLite en mémoire alimentée par le dictionnaire `TYPES_MURS`. Chaque type de mur est défini par une liste de couches `(matériau, épaisseur en cm)`. L'épaisseur du mur est la somme des couches. Pour ajouter un type de mur, complétez `TYPES_MURS`.
+`db.py` gère une base SQLite persistante (`types_murs.db`, dans le dossier de données de l'application). Elle est créée au premier lancement avec cinq types d'exemple (`TYPES_PAR_DEFAUT`). Chaque type est une liste de couches `(matériau, épaisseur en cm)` ; l'épaisseur du mur est la somme des couches.
+
+Depuis la première page, le bouton **Gérer les types de murs** permet de :
+- créer un type de mur ;
+- modifier un type (nom, ajout, suppression ou changement de couches) ;
+- supprimer un type.
+
+Les modifications sont conservées d'un lancement à l'autre.
 
 ### Fichiers Excel
 
@@ -32,7 +39,7 @@ Colonnes : étage, hauteur d'étage, n° de mur, type, épaisseur, couches, long
 - [Python 3](https://www.python.org/)
 - [Kivy](https://kivy.org/) : interface graphique multiplateforme (Windows, Android)
 - [openpyxl](https://openpyxl.readthedocs.io/) : création des fichiers Excel
-- SQLite (module `sqlite3` de la bibliothèque standard) : base interne des types de murs
+- SQLite (module `sqlite3` de la bibliothèque standard) : base persistante des types de murs
 - [Buildozer](https://buildozer.readthedocs.io/) : construction de l'APK Android
 
 ## Structure

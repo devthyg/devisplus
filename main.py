@@ -56,6 +56,8 @@ class PageEtage(Page):
         b.add_widget(self.hauteur)
         b.add_widget(self.msg)
         b.add_widget(BoxLayout())
+        b.add_widget(Button(text="Gérer les types de murs", size_hint_y=None, height=dp(44),
+                            on_release=lambda *_: self.app.ouvrir_types()))
         b.add_widget(Button(text="Suivant : murs", size_hint_y=None, height=dp(52), on_release=self.suivant))
 
     def reset(self):
@@ -99,6 +101,8 @@ class PageMurs(Page):
                             on_release=self.terminer))
 
     def demarrer(self):
+        self.type.values = db.noms_types()
+        self.type.text = self.type.values[0] if self.type.values else ""
         self.hauteur.text = f"{self.app.etage['hauteur']:g}"
         self.longueur.text = self.msg.text = ""
         self.maj_detail()
@@ -106,6 +110,9 @@ class PageMurs(Page):
 
     def maj_detail(self):
         t = self.type.text
+        if not t:
+            self.detail.text = "Aucun type de mur : créez-en un depuis la première page."
+            return
         self.detail.text = f"Épaisseur totale : {db.epaisseur_totale(t):g} cm\n{db.description_couches(t)}"
 
     def maj_info(self):
@@ -114,6 +121,9 @@ class PageMurs(Page):
 
     def ajouter(self):
         lg, h = nombre(self.longueur.text), nombre(self.hauteur.text)
+        if not self.type.text:
+            self.erreur("Aucun type de mur disponible.")
+            return False
         if lg is None or h is None:
             self.erreur("Longueur et hauteur valides requises.")
             return False
@@ -130,6 +140,109 @@ class PageMurs(Page):
             return self.erreur("Ajoutez au moins un mur.")
         self.app.page("recap").afficher()
         self.app.sm.current = "recap"
+
+
+class PageTypes(Page):
+    titre = "Types de murs"
+
+    def __init__(self, app, **kw):
+        super().__init__(app, **kw)
+        b = self.root_box
+        self.liste = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4))
+        self.liste.bind(minimum_height=self.liste.setter("height"))
+        sv = ScrollView()
+        sv.add_widget(self.liste)
+        b.add_widget(sv)
+        b.add_widget(Button(text="Nouveau type de mur", size_hint_y=None, height=dp(52),
+                            on_release=lambda *_: self.editer(None)))
+        b.add_widget(Button(text="Retour", size_hint_y=None, height=dp(52),
+                            on_release=lambda *_: setattr(self.app.sm, "current", "etage")))
+
+    def afficher(self):
+        self.liste.clear_widgets()
+        for nom in db.noms_types():
+            self.liste.add_widget(Button(
+                text=f"{nom}\n{db.epaisseur_totale(nom):g} cm - {db.description_couches(nom)}",
+                size_hint_y=None, height=dp(64), halign="center",
+                on_release=lambda _b, n=nom: self.editer(n)))
+
+    def editer(self, nom):
+        self.app.page("type_edit").charger(nom)
+        self.app.sm.current = "type_edit"
+
+
+class PageTypeEdit(Page):
+    titre = "Modifier le type de mur"
+
+    def __init__(self, app, **kw):
+        super().__init__(app, **kw)
+        b = self.root_box
+        b.add_widget(Label(text="Nom du type", size_hint_y=None, height=dp(26)))
+        self.nom = champ()
+        b.add_widget(self.nom)
+        b.add_widget(Label(text="Couches (matériau / épaisseur en cm)", size_hint_y=None, height=dp(26)))
+        self.liste = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(4))
+        self.liste.bind(minimum_height=self.liste.setter("height"))
+        sv = ScrollView()
+        sv.add_widget(self.liste)
+        b.add_widget(sv)
+        b.add_widget(self.msg)
+        b.add_widget(Button(text="+ Ajouter une couche", size_hint_y=None, height=dp(44),
+                            on_release=lambda *_: self.ajouter_couche()))
+        self.btn_sup = Button(text="Supprimer ce type", size_hint_y=None, height=dp(44),
+                              on_release=self.supprimer)
+        b.add_widget(self.btn_sup)
+        b.add_widget(Button(text="Enregistrer", size_hint_y=None, height=dp(52), on_release=self.enregistrer))
+        b.add_widget(Button(text="Annuler", size_hint_y=None, height=dp(44), on_release=self.retour))
+        self.lignes = []
+        self.ancien = None
+
+    def charger(self, nom):
+        self.ancien = nom
+        self.msg.text = ""
+        self.nom.text = nom or ""
+        self.liste.clear_widgets()
+        self.lignes = []
+        for m, e in (db.couches(nom) if nom else [("", "")]):
+            self.ajouter_couche(m, f"{e:g}" if e != "" else "")
+        self.btn_sup.disabled = nom is None
+        self.btn_sup.opacity = 0 if nom is None else 1
+
+    def ajouter_couche(self, mat="", ep=""):
+        ligne = BoxLayout(size_hint_y=None, height=dp(44), spacing=dp(4))
+        m = TextInput(text=mat, hint_text="Matériau", multiline=False)
+        e = TextInput(text=ep, hint_text="cm", multiline=False, input_filter="float", size_hint_x=0.3)
+        x = Button(text="X", size_hint_x=0.15)
+        entree = (ligne, m, e)
+        x.bind(on_release=lambda *_: self.retirer(entree))
+        for w in (m, e, x):
+            ligne.add_widget(w)
+        self.lignes.append(entree)
+        self.liste.add_widget(ligne)
+
+    def retirer(self, entree):
+        self.lignes.remove(entree)
+        self.liste.remove_widget(entree[0])
+
+    def enregistrer(self, *_):
+        couches = []
+        for _l, m, e in self.lignes:
+            v = nombre(e.text)
+            if v is None:
+                return self.erreur("Chaque couche nécessite une épaisseur > 0.")
+            couches.append((m.text, v))
+        try:
+            db.enregistrer_type(self.nom.text, couches, self.ancien)
+        except ValueError as ex:
+            return self.erreur(str(ex))
+        self.retour()
+
+    def supprimer(self, *_):
+        db.supprimer_type(self.ancien)
+        self.retour()
+
+    def retour(self, *_):
+        self.app.ouvrir_types()
 
 
 class PageRecap(Page):
@@ -256,10 +369,16 @@ class ReleveApp(App):
         except Exception:
             self.dossier = os.path.join(os.path.expanduser("~"), "Documents", "Releve")
             os.makedirs(self.dossier, exist_ok=True)
+        db.init(os.path.join(self.user_data_dir, "types_murs.db"))
         self.sm = ScreenManager()
-        for name, cls in (("etage", PageEtage), ("murs", PageMurs), ("recap", PageRecap), ("global", PageGlobal)):
+        for name, cls in (("etage", PageEtage), ("types", PageTypes), ("type_edit", PageTypeEdit),
+                          ("murs", PageMurs), ("recap", PageRecap), ("global", PageGlobal)):
             self.sm.add_widget(cls(self, name=name))
         return self.sm
+
+    def ouvrir_types(self):
+        self.page("types").afficher()
+        self.sm.current = "types"
 
     def ouvrir_dossier(self, *_):
         if hasattr(os, "startfile"):
