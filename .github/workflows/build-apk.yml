@@ -24,7 +24,8 @@ jobs:
             libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev
       - name: Buildozer
         run: |
-          pip install --upgrade pip cython==0.29.36 buildozer
+          pip install --upgrade pip "cython<3" virtualenv
+          pip install https://github.com/kivy/buildozer/archive/master.zip
           buildozer -v android debug
       - uses: actions/upload-artifact@v4
         with:
